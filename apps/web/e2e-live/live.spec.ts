@@ -278,6 +278,50 @@ test('hromadné akce: výběr, štítek, fáze, výběr podle filtru a smazání
   await manager.close();
 });
 
+/** Czech text as Windows-1250 bytes, like "CSV (oddělený středníkem)" from Czech Excel. */
+const CP1250: Record<string, number> = { á: 0xe1, č: 0xe8, ď: 0xef, é: 0xe9, ě: 0xec, í: 0xed, ň: 0xf2, ó: 0xf3, ř: 0xf8, š: 0x9a, ť: 0x9d, ú: 0xfa, ů: 0xf9, ý: 0xfd, ž: 0x9e, Á: 0xc1, Č: 0xc8, Ď: 0xcf, É: 0xc9, Ě: 0xcc, Í: 0xcd, Ň: 0xd2, Ó: 0xd3, Ř: 0xd8, Š: 0x8a, Ť: 0x8d, Ú: 0xda, Ů: 0xd9, Ý: 0xdd, Ž: 0x8e };
+const cp1250 = (s: string) => Buffer.from([...s].map(ch => CP1250[ch] ?? (ch.charCodeAt(0) < 128 ? ch.charCodeAt(0) : 0x3f)));
+
+test('import CSV z Excelu: diakritika, kontrola duplicit a chyb, import a zobrazení importovaných', async ({ page }) => {
+  await login(page, MEMBER);
+  await expect(page.getByRole('heading', { level: 1, name: 'Kontakty' })).toBeVisible();
+  const run = Date.now().toString(36);
+  const csv = [
+    'Jméno;E-mail;Firma;Město;Štítky;Obor',
+    `Žofie Řeháková ${run};zofie-${run}@import.example;Čeřovka s.r.o.;Úštěk;Veletrh;Strojírenství`,
+    `Šimon Ďurovič ${run};simon-${run}@import.example;;Třebíč;Veletrh, VIP;Účetnictví`,
+    'Jiří Šťastný;jiri.stastny@posta.example;;;;',
+    'Bez e-mailu;nespravny-email;;;;',
+  ].join('\r\n');
+  await page.getByRole('button', { name: 'Importovat CSV' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Import kontaktů' })).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles({ name: `veletrh-${run}.csv`, mimeType: 'text/csv', buffer: cp1250(csv) });
+  await expect(page.getByText('4 řádky · 6 sloupců · Windows-1250')).toBeVisible();
+  await page.getByRole('button', { name: 'Pokračovat' }).click();
+  await expect(page.getByText(`Žofie Řeháková ${run}`)).toBeVisible();
+  await page.getByRole('button', { name: 'Zkontrolovat data' }).click();
+
+  const stats = page.locator('.import-stats').first();
+  await expect(stats).toContainText('2nových kontaktů');
+  await expect(stats).toContainText('1už v databázi');
+  await expect(stats).toContainText('1chybných řádků');
+  await expect(page.getByText('Řádek 5: Zadejte platný e-mail')).toBeVisible();
+  await page.getByRole('button', { name: 'Importovat 2 kontakty' }).click();
+  await expect(page.getByRole('heading', { name: 'Import je hotový' })).toBeVisible();
+  await expect(page.locator('.import-stats')).toContainText('2vytvořeno');
+  await expect(page.locator('.import-stats')).toContainText('1přeskočeno');
+
+  await page.getByRole('button', { name: 'Zobrazit importované kontakty' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Kontakty' })).toBeVisible();
+  await expect(page.getByRole('button', { name: new RegExp(`^Šimon Ďurovič ${run}`) })).toBeVisible();
+  await page.getByRole('button', { name: new RegExp(`^Žofie Řeháková ${run}`) }).click();
+  await expect(page.getByRole('heading', { level: 2, name: `Žofie Řeháková ${run}` })).toBeVisible();
+  await expect(page.getByText('Čeřovka s.r.o.').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Upravit pole Obor' })).toContainText('Strojírenství');
+  await expect(page.locator('.tag-chip', { hasText: 'Veletrh' })).toBeVisible();
+  await expect(page.getByText(`Zdroj: Import CSV: veletrh-${run}.csv`)).toBeVisible();
+});
+
 test('mazat smí jen správce; smazaný kontakt zmizí všem', async ({ browser }, info) => {
   const manager = await session(browser, MANAGER, info), member = await session(browser, MEMBER, info);
   const name = `Ke smazání ${Date.now().toString(36)}`;

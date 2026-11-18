@@ -14,8 +14,16 @@ const SELECT = {
 type Row = Prisma.ContactGetPayload<{ select: typeof SELECT }>;
 const NOTE_SELECT = { id: true, body: true, createdAt: true, updatedAt: true, author: { select: { id: true, name: true } } } satisfies Prisma.NoteSelect;
 
+/** Custom field names in use in the workspace, optionally ignoring one contact (whose own names may be renamed). */
+export async function workspaceFieldNames(tx: TenantTx, workspaceId: string, exceptContactId?: string) {
+  const rows = await tx.$queryRaw<{ name: string }[]>`
+    select distinct jsonb_object_keys(custom_fields) as name from hub.contact
+    where workspace_id = ${workspaceId}::uuid and deleted_at is null and jsonb_typeof(custom_fields) = 'object'
+    ${exceptContactId ? Prisma.sql`and id <> ${exceptContactId}::uuid` : Prisma.empty}`;
+  return rows.map(r => r.name);
+}
 /** Custom fields as stored; anything that is not a flat name → text object (legacy or manual edits) reads as empty. */
-const fieldsOf = (v: Prisma.JsonValue): Record<string, string> =>
+export const fieldsOf = (v: Prisma.JsonValue): Record<string, string> =>
   v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
 const sameFields = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
 /** Names whose value was added, changed or removed, for the timeline and the audit log (names only, never values). */
@@ -65,19 +73,11 @@ export class ContactsService {
     await tx.tag.createMany({ data: { workspaceId: actor.workspaceId, name, nameNormalized }, skipDuplicates: true });
     return tx.tag.findUniqueOrThrow({ where: key, select: { id: true, name: true } });
   }
-  /** Custom field names in use in the workspace, optionally ignoring one contact (whose own names may be renamed). */
-  private async fieldNames(tx: TenantTx, actor: Actor, exceptContactId?: string) {
-    const rows = await tx.$queryRaw<{ name: string }[]>`
-      select distinct jsonb_object_keys(custom_fields) as name from hub.contact
-      where workspace_id = ${actor.workspaceId}::uuid and deleted_at is null and jsonb_typeof(custom_fields) = 'object'
-      ${exceptContactId ? Prisma.sql`and id <> ${exceptContactId}::uuid` : Prisma.empty}`;
-    return rows.map(r => r.name);
-  }
   /** One spelling per field in the workspace: "obor" on a new contact becomes the existing "Obor", so segments and
    *  imports see a single field. */
   private async canonical(tx: TenantTx, actor: Actor, fields: Record<string, string>, exceptContactId?: string) {
     if (!Object.keys(fields).length) return fields;
-    const known = new Map((await this.fieldNames(tx, actor, exceptContactId)).map(n => [normalizeSearch(n), n]));
+    const known = new Map((await workspaceFieldNames(tx, actor.workspaceId, exceptContactId)).map(n => [normalizeSearch(n), n]));
     return Object.fromEntries(Object.entries(fields).map(([k, v]) => [known.get(normalizeSearch(k)) ?? k, v])) as Record<string, string>;
   }
 
@@ -208,7 +208,7 @@ export class ContactsService {
 
   /** Custom field names used in the workspace, for suggestions when adding a field. */
   customFieldNames(actor: Actor): Promise<string[]> {
-    return this.tx(actor, async tx => (await this.fieldNames(tx, actor)).sort((a, b) => a.localeCompare(b, 'cs')));
+    return this.tx(actor, async tx => (await workspaceFieldNames(tx, actor.workspaceId)).sort((a, b) => a.localeCompare(b, 'cs')));
   }
 
   tags(actor: Actor): Promise<TagDto[]> {

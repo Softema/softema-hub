@@ -29,6 +29,8 @@ export async function createApp(config: Config, deps: AppDeps = {}) {
   }
   // Better-Auth reads the raw body, so it is mounted before the JSON parser.
   app.getHttpAdapter().getInstance().all('/api/auth/{*path}', toNodeHandler(app.get<Auth>(AUTH)));
-  app.use(express.json({ limit: '100kb' }));
+  // A CSV import batch (250 rows) may be larger than an ordinary request; everything else stays small.
+  const small = express.json({ limit: '100kb' }), importBatch = express.json({ limit: '2mb' });
+  app.use((req: Request, res: Response, next: NextFunction) => (req.method === 'POST' && /^\/api\/v1\/workspaces\/[^/]+\/contacts\/import$/.test(req.path) ? importBatch : small)(req, res, next));
   return app;
 }

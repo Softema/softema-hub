@@ -173,6 +173,36 @@ export type ContactBulkInput = z.input<typeof contactBulkSchema>;
 /** `matched`: contacts the action was applied to; `changed`: those that actually changed (e.g. did not have the tag yet). */
 export interface ContactBulkResultDto { matched: number; changed: number }
 
+/* ---------- CSV import (zadání 8.2) ---------- */
+/** One file: at most `rows` contacts and `fileBytes`; it goes to the API in batches of `batch` rows. */
+export const IMPORT_LIMITS = { rows: 5000, batch: 250, fileBytes: 5_000_000 } as const;
+/** One contact from the file. `line` is the line in the file, so errors point at the right place. */
+export const importRowSchema = z.strictObject({
+  line: z.number().int().min(1),
+  name, email,
+  phone: text(50).default(''), company: text(200).default(''), city: text(120).default(''),
+  stage: z.enum(CONTACT_STAGES).optional(),
+  tags: z.array(text(60).min(1)).max(50).default([]),
+  customFields: customFieldsSchema.default({}),
+});
+export type ImportRowInput = z.input<typeof importRowSchema>;
+export const IMPORT_DUPLICATES = ['skip', 'update'] as const;
+export const importBatchSchema = z.strictObject({
+  /** Validated one by one on the server: a bad row is reported, the rest of the batch still imports. */
+  rows: z.array(z.unknown()).min(1).max(IMPORT_LIMITS.batch, `Najednou lze poslat nejvýše ${IMPORT_LIMITS.batch} řádků.`),
+  tags: z.array(text(60).min(1)).max(20).default([]),
+  duplicates: z.enum(IMPORT_DUPLICATES).default('skip'),
+  fileName: text(100).default(''),
+});
+export type ImportBatchInput = z.input<typeof importBatchSchema>;
+export const importCheckSchema = z.strictObject({ emails: z.array(z.string().max(254)).max(IMPORT_LIMITS.rows) });
+/** Source written on imported contacts, also the list filter "Zobrazit importované". */
+export const importSource = (fileName: string) => (fileName.trim() ? `Import CSV: ${fileName.trim()}` : 'Import CSV').slice(0, 120);
+export interface ImportCheckDto { existing: string[] }
+export interface ImportRowError { line: number; error: string }
+/** `unchanged`: existing contacts that had nothing to add; `skipped`: duplicates left alone. */
+export interface ImportResultDto { created: number; updated: number; unchanged: number; skipped: number; errors: ImportRowError[] }
+
 export const tagAddSchema = z.strictObject({ name: text(60).min(1, 'Zadejte štítek.') });
 export const noteBodySchema = z.strictObject({ body: text(2000).min(1, 'Poznámka je prázdná.') });
 

@@ -95,3 +95,39 @@ export function OptionCombobox({ value, onChange, options, label, placeholder = 
     </Popover>
   );
 }
+
+/* ---------- CSV files (imports and exports) ---------- */
+export function download(name: string, content: string, type = 'text/csv;charset=utf-8') {
+  const blob = new Blob([type.startsWith('text/csv') ? '﻿' + content : content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const cell = (v: unknown) => { const s = String(v ?? ''); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export const toCsv = (rows: unknown[][]) => rows.map(r => r.map(cell).join(';')).join('\r\n');
+
+/** CSV parser for imports: detects ; , or tab, supports quoted fields with newlines. */
+export function parseCsv(text: string): string[][] {
+  const src = text.replace(/^﻿/, '');
+  const first = src.split(/\r?\n/, 1)[0] ?? '';
+  const delim = [';', ',', '\t'].map(d => [d, first.split(d).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+  const rows: string[][] = []; let row: string[] = []; let cur = ''; let q = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (q) { if (ch === '"') { if (src[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; continue; }
+    if (ch === '"') q = true;
+    else if (ch === delim) { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && src[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += ch;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows.map(r => r.map(c => c.trim())).filter(r => r.some(Boolean));
+}
+
+/** Reads a CSV file as text. UTF-8 first; a file that is not valid UTF-8 is read as Windows-1250, the encoding
+ *  Czech Excel uses for "CSV (oddělený středníkem)", so diacritics survive both. */
+export async function readCsvFile(file: File): Promise<{ text: string; encoding: 'UTF-8' | 'Windows-1250' }> {
+  const bytes = await file.arrayBuffer();
+  try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), encoding: 'UTF-8' }; }
+  catch { return { text: new TextDecoder('windows-1250').decode(bytes), encoding: 'Windows-1250' }; }
+}

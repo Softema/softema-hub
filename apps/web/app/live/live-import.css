@@ -1,0 +1,7 @@
+/* CSV import of the database version. Built on the tokens in shell.css; the rest comes from modules.css. */
+@layer components {
+  /* Two or three long buttons do not fit next to each other on a phone. */
+  .import-actions { flex-wrap: wrap; }
+  @media (max-width: 640px) { .import-actions > * { flex: 1 1 auto; } }
+  .import-progress { width: 100%; height: 8px; accent-color: var(--brand-primary); }
+}

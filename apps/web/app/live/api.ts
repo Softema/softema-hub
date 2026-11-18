@@ -1,6 +1,6 @@
 /** Client of the local API. Every request reports failure explicitly: nothing here assumes a write succeeded. */
 import { keepPreviousData, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ActivityPageDto, type ApiErrorBody, type ContactBulkInput, type ContactBulkResultDto, type ContactCreateInput, type ContactDetailDto, type ContactDto, type ContactListDto, type ContactUpdateInput, type ErrorCode, type InvitationAcceptedDto, type InvitationAcceptInput, type InvitationCreateInput, type InvitationDto, type InvitationPreviewDto, type MeDto, type MemberDto, type NoteDto, PASSWORD_MIN, type SegmentCreateInput, type SegmentDto, type SegmentMatch, type SegmentPreviewDto, type SegmentRule, type SegmentUpdateInput, type SessionDto, type TagDto, type WorkspaceRole } from '@softema/shared';
+import { type ActivityPageDto, type ApiErrorBody, type ContactBulkInput, type ContactBulkResultDto, type ContactCreateInput, type ContactDetailDto, type ContactDto, type ContactListDto, type ContactUpdateInput, type ErrorCode, type ImportBatchInput, type ImportCheckDto, type ImportResultDto, type InvitationAcceptedDto, type InvitationAcceptInput, type InvitationCreateInput, type InvitationDto, type InvitationPreviewDto, type MeDto, type MemberDto, type NoteDto, PASSWORD_MIN, type SegmentCreateInput, type SegmentDto, type SegmentMatch, type SegmentPreviewDto, type SegmentRule, type SegmentUpdateInput, type SessionDto, type TagDto, type WorkspaceRole } from '@softema/shared';
 
 export class ApiFailure extends Error {
   constructor(readonly status: number, readonly code: ErrorCode | 'NETWORK' | 'AUTH', message: string, readonly fields?: Record<string, string>) { super(message); }
@@ -105,6 +105,16 @@ export function useSessionMutations() {
 /** Opened from the e-mail link, often without a session. The token goes in the body, never into a URL. */
 export const previewInvitation = (token: string) => send<InvitationPreviewDto>('POST', '/invitations/preview', { token });
 export const acceptInvitation = (v: InvitationAcceptInput) => send<InvitationAcceptedDto>('POST', '/invitations/accept', v);
+
+/** CSV import: which e-mails already exist, then the rows in batches. `refresh` reloads lists once at the end. */
+export function useContactImport(w: string) {
+  const qc = useQueryClient();
+  return {
+    check: (emails: string[]) => send<ImportCheckDto>('POST', `${ws(w)}/contacts/import/check`, { emails }),
+    batch: (v: ImportBatchInput) => send<ImportResultDto>('POST', `${ws(w)}/contacts/import`, v),
+    refresh: () => Promise.all([qc.invalidateQueries({ queryKey: ['contacts', w] }), qc.invalidateQueries({ queryKey: ['tags', w] }), qc.invalidateQueries({ queryKey: ['custom-fields', w] })]),
+  };
+}
 
 /** Writes refresh what they touched from the server; the screen never shows a state the server did not confirm. */
 export function useContactMutations(w: string, id?: string) {

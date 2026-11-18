@@ -60,6 +60,8 @@ Kontakty a poznámky aplikace nemůže tvrdě mazat, historie a audit jsou jen p
 | `PATCH {ws}/contacts/:id` | úprava, povinné `version`; `customFields` nahradí celou sadu vlastních polí | člen |
 | `DELETE {ws}/contacts/:id` | měkké smazání | správce |
 | `POST {ws}/contacts/bulk` | hromadná akce `tag`, `untag`, `stage`, `delete` nad `target.ids` (nejvýše 500) nebo `target.filter` (stejný filtr jako seznam, nejvýše 10 000 kontaktů); jedna transakce, vrací `{ matched, changed }` | člen, `delete` jen správce |
+| `POST {ws}/contacts/import/check` | které e-maily už v prostoru existují (náhled importu) | člen |
+| `POST {ws}/contacts/import` | dávka importu z CSV (nejvýše 250 řádků, limit těla 2 MB): `rows, tags, duplicates: skip/update, fileName`; chybné řádky vrátí s číslem řádku, existující kontakty jen doplní | člen |
 | `GET {ws}/custom-fields` | názvy vlastních polí použité v prostoru | člen |
 | `GET {ws}/tags` | štítky prostoru | člen |
 | `POST`, `DELETE {ws}/contacts/:id/tags[/:tagId]` | štítky kontaktu | člen |

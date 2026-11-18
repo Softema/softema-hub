@@ -1,7 +1,7 @@
 'use client';
 /* Contact list and creation over the API. Filters stay in the URL; search and paging run on the server. */
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, ListChecks, Plus, Search, Tag, Trash2, X } from 'lucide-react';
+import { ChevronRight, ListChecks, Plus, Search, Tag, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { BULK_LIMITS, type ContactBulkInput, type ContactBulkResultDto, type ContactFilter, CONTACT_STAGES, type ContactDto, type ContactStage, STAGE_LABEL } from '@softema/shared';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -11,6 +11,7 @@ import { FormError, OptionCombobox, Pager, useConfirm } from '../kit-core';
 import { ApiFailure, message, useContactMutations, useContacts, useTags } from './api';
 import { LoadFailure, LoadingBlock, stageTone } from './live-ui';
 import { LiveContactDetail } from './live-contact-detail';
+import { LiveImport } from './live-import';
 import { ContactsNav, LiveSegments } from './live-segments';
 import { useLive, useLiveRoute } from './live-state';
 
@@ -20,6 +21,7 @@ const LIMIT = 25;
 export function LiveContacts() {
   const { parts } = useLiveRoute();
   if (parts[1] === 'segmenty') return <LiveSegments />;
+  if (parts[1] === 'import') return <LiveImport />;
   return parts[1] ? <LiveContactDetail key={parts[1]} id={parts[1]} /> : <ContactList />;
 }
 
@@ -71,6 +73,7 @@ function ContactList() {
   return (
     <div className="page">
       <PageHead title="Kontakty" desc={`Databáze pracovního prostoru ${workspace.name}. Změny vidí všichni členové prostoru.`}>
+        <Btn onClick={() => go('kontakty/import')}><Upload aria-hidden />Importovat CSV</Btn>
         <Btn primary onClick={() => setCreating(true)}><Plus aria-hidden />Nový kontakt</Btn>
       </PageHead>
       <ContactsNav active="kontakty" />
@@ -105,7 +108,7 @@ function ContactList() {
           <section className="panel" aria-busy={list.isFetching}>
             {list.isError && <p className="form-error" role="alert">Seznam se nepodařilo obnovit, zobrazená data mohou být starší. {message(list.error)}</p>}
             {!d.total && !filtered ? (
-              <div className="empty"><h3>V tomto prostoru zatím nejsou kontakty</h3><p>Přidejte první kontakt.</p><Btn primary onClick={() => setCreating(true)}><Plus aria-hidden />Nový kontakt</Btn></div>
+              <div className="empty"><h3>V tomto prostoru zatím nejsou kontakty</h3><p>Přidejte první kontakt, nebo naimportujte celou databázi ze souboru CSV.</p><div className="form-actions"><Btn onClick={() => go('kontakty/import')}><Upload aria-hidden />Importovat CSV</Btn><Btn primary onClick={() => setCreating(true)}><Plus aria-hidden />Nový kontakt</Btn></div></div>
             ) : !d.total ? (
               <div className="empty"><Search size={28} /><h3>Žádný kontakt neodpovídá hledání.</h3><p>Zkuste změnit hledání nebo filtr.</p><Btn onClick={clear}>Zrušit filtry</Btn></div>
             ) : (

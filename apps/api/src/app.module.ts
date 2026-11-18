@@ -8,6 +8,7 @@ import { OriginGuard, SessionGuard, WorkspaceGuard } from './common/guards';
 import type { Config } from './config';
 import { ContactsController } from './contacts/contacts.controller';
 import { ContactsService } from './contacts/contacts.service';
+import { ImportService } from './contacts/import.service';
 import { SegmentsController } from './segments/segments.controller';
 import { SegmentsService } from './segments/segments.service';
 import { DEFAULT_OUTBOX, type Mailer, OutboxMailer, ResendMailer } from './mail/mailer';
@@ -46,7 +47,7 @@ export class AppModule {
         { provide: AUTH_DB, useFactory: () => createClient(config.DATABASE_AUTH_URL, 5) },
         { provide: AUTH, useFactory: (db: PrismaClient, mailer: Mailer) => createAuth(config, db, mailer), inject: [AUTH_DB, MAILER] },
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
-        SessionGuard, WorkspaceGuard, OriginGuard, ContactsService, SegmentsService, TeamService,
+        SessionGuard, WorkspaceGuard, OriginGuard, ContactsService, ImportService, SegmentsService, TeamService,
       ],
     };
   }

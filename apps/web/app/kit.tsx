@@ -12,9 +12,9 @@ import type { ConsentState, Contact, StoredImage } from '@/lib/hub/types';
 import { useHub } from './state';
 import { parseRoute, withQuery } from './hash-route';
 import { Btn } from './ui';
-import { FormError, Notice, OptionCombobox, Pager, Section, useConfirm, type ConfirmOptions } from './kit-core';
+import { FormError, Notice, OptionCombobox, Pager, Section, useConfirm, type ConfirmOptions, download, parseCsv, toCsv } from './kit-core';
 
-export { FormError, Notice, OptionCombobox, Pager, Section, useConfirm };
+export { FormError, Notice, OptionCombobox, Pager, Section, useConfirm, download, parseCsv, toCsv };
 export type { ConfirmOptions };
 
 /** Current hash route split into parts + query, with a setter that keeps the path and replaces history. */
@@ -100,32 +100,6 @@ export function ImagePicker({ value, onChange, label = 'Obrázek', ratio = '16 /
   );
 }
 
-export function download(name: string, content: string, type = 'text/csv;charset=utf-8') {
-  const blob = new Blob([type.startsWith('text/csv') ? '﻿' + content : content], { type });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-const cell = (v: unknown) => { const s = String(v ?? ''); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-export const toCsv = (rows: unknown[][]) => rows.map(r => r.map(cell).join(';')).join('\r\n');
-
-/** CSV parser for imports: detects ; , or tab, supports quoted fields with newlines. */
-export function parseCsv(text: string): string[][] {
-  const src = text.replace(/^﻿/, '');
-  const first = src.split(/\r?\n/, 1)[0] ?? '';
-  const delim = [';', ',', '\t'].map(d => [d, first.split(d).length] as const).sort((a, b) => b[1] - a[1])[0][0];
-  const rows: string[][] = []; let row: string[] = []; let cur = ''; let q = false;
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i];
-    if (q) { if (ch === '"') { if (src[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; continue; }
-    if (ch === '"') q = true;
-    else if (ch === delim) { row.push(cur); cur = ''; }
-    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && src[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
-    else cur += ch;
-  }
-  if (cur || row.length) { row.push(cur); rows.push(row); }
-  return rows.map(r => r.map(c => c.trim())).filter(r => r.some(Boolean));
-}
 
 /** Simple "x of y" progress bar. */
 export function Bar({ value, label }: { value: number; label?: string }) {
