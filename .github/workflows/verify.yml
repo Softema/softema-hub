@@ -41,7 +41,6 @@ jobs:
       - run: npx --yes pnpm@11.25.0 typecheck
       - run: npx --yes pnpm@11.25.0 test
       - run: npx --yes pnpm@11.25.0 build
-      - run: npx --yes pnpm@11.25.0 audit
       # Integration tests: real PostgreSQL, restricted roles, cross-tenant checks. Fictional data only.
       - run: npx --yes pnpm@11.25.0 test:api
         env:
@@ -53,6 +52,11 @@ jobs:
           WEB_ORIGIN: http://localhost:3000
           BETTER_AUTH_SECRET: ci-only-ci-only-ci-only-ci-only-ci-only
           SEED_USER_PASSWORD: ci-only-password
+      # Last, so a new advisory never hides the results of the tests above. It runs even when an earlier
+      # step failed, and a finding still fails the job (audit exits non-zero).
+      - name: Audit závislostí
+        if: ${{ !cancelled() }}
+        run: npx --yes pnpm@11.25.0 audit
       # Lint is not a gate yet: the original app/ code has known findings.
       # Playwright screenshots are Windows-specific and run locally only.
       # Intentionally no deployment, secrets, emails or database migrations.
