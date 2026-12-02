@@ -12,6 +12,24 @@ import { type Mailer, renderMail } from '../mail/mailer';
 export const ARGON2 = { algorithm: 2, memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
 export const RESET_TOKEN_TTL = 60 * 60;
 
+/**
+ * The only Better-Auth endpoints reachable over HTTP, all POST: exactly what the web calls (apps/web/app/live).
+ * Everything else (get-session, list-sessions, update-user, sign-up, social sign-in, ...) answers 404, see
+ * bootstrap.ts. The API itself keeps calling auth.api.getSession() in-process, so sessions work as before.
+ */
+export const PUBLIC_AUTH_PATHS: readonly string[] = [
+  '/sign-in/email', '/sign-out',
+  '/two-factor/verify-totp', '/two-factor/verify-backup-code',
+  '/request-password-reset', '/reset-password', '/change-password',
+  '/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes',
+];
+
+/**
+ * Endpoints that put the session token into the JSON body as well. The browser gets it only as the HttpOnly cookie,
+ * so a script on the page can never read it; the web never uses the body field.
+ */
+const RETURNS_SESSION_TOKEN = new Set(['/sign-in/email', '/two-factor/verify-totp', '/two-factor/verify-backup-code', '/change-password']);
+
 const lockedError = () => new APIError('TOO_MANY_REQUESTS', {
   code: 'ACCOUNT_LOCKED',
   message: `Účet je kvůli opakovaně špatnému heslu na ${LOGIN_LOCK.minutes} minut zamčený.`,
@@ -93,7 +111,15 @@ export function createAuth(config: Config, db: PrismaClient, mailer: Mailer) {
     })],
     hooks: {
       before: createAuthMiddleware(async ctx => { if (ctx.path === '/sign-in/email') await lock.before(ctx.body); }),
-      after: createAuthMiddleware(async ctx => { if (ctx.path === '/sign-in/email') await lock.after(ctx.body, ctx.context.returned); }),
+      after: createAuthMiddleware(async ctx => {
+        if (ctx.path === '/sign-in/email') await lock.after(ctx.body, ctx.context.returned);
+        const returned = ctx.context.returned;
+        if (RETURNS_SESSION_TOKEN.has(ctx.path) && returned && typeof returned === 'object' && !isAPIError(returned)
+          && !(returned instanceof Response) && 'token' in returned) {
+          const { token: _token, ...rest } = returned as Record<string, unknown>;
+          return ctx.json(rest);
+        }
+      }),
     },
     session: { expiresIn: 60 * 60 * 12, updateAge: 60 * 60 },
     // Behind the Vercel proxy the visitor's IP comes in x-hub-client-ip, trusted only because every request must carry

@@ -73,7 +73,7 @@ Kontakty a poznámky aplikace nemůže tvrdě mazat, historie a audit jsou jen p
 
 Chyby: `{ code, message, fields? }`. Kódy `UNAUTHENTICATED` 401, `FORBIDDEN`, `BAD_ORIGIN` a `TWO_FACTOR_REQUIRED` 403, `NOT_FOUND` 404, `DUPLICATE_EMAIL`, `DUPLICATE_NAME`, `VERSION_CONFLICT`, `ALREADY_MEMBER` a `SIGN_IN_REQUIRED` 409, `INVITATION_INVALID` 410, `VALIDATION_FAILED` 422, `SERVICE_UNAVAILABLE` 503.
 
-Přihlášení, 2FA, obnovu a změnu hesla obsluhuje Better-Auth pod `/api/auth` (`sign-in/email`, `two-factor/*`, `request-password-reset`, `reset-password`, `change-password`).
+Přihlášení, 2FA, obnovu a změnu hesla obsluhuje Better-Auth pod `/api/auth`. Přes HTTP je dostupných jen 10 cest, které web volá, všechny metodou POST (`PUBLIC_AUTH_PATHS` v [auth.ts](../apps/api/src/auth/auth.ts)): `sign-in/email`, `sign-out`, `two-factor/verify-totp`, `two-factor/verify-backup-code`, `request-password-reset`, `reset-password`, `change-password`, `two-factor/enable`, `two-factor/disable`, `two-factor/generate-backup-codes`. Ostatní cesty Better-Auth (`get-session`, `list-sessions`, `update-user`, `sign-up/email` a další) vrací 404. Session ověřuje API interně přes `auth.api.getSession()`. Token session je jen v HttpOnly cookie. Z těla odpovědí na přihlášení, ověření 2FA a změnu hesla ho API odstraňuje. Testy: `apps/api/test/auth-routes.test.ts`.
 
 ## Vývojová rozhodnutí
 

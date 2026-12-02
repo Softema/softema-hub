@@ -9,7 +9,7 @@ import helmet from 'helmet';
 import { type AppDeps, AppModule } from './app.module';
 import type { Config } from './config';
 import { AUTH } from './tokens';
-import type { Auth } from './auth/auth';
+import { type Auth, PUBLIC_AUTH_PATHS } from './auth/auth';
 
 export async function createApp(config: Config, deps: AppDeps = {}) {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.register(config, deps),{ bodyParser: false, logger: config.NODE_ENV === 'test' ? false : ['error', 'warn', 'log'] });
@@ -27,8 +27,14 @@ export async function createApp(config: Config, deps: AppDeps = {}) {
       res.status(403).json({ code: 'BAD_ORIGIN', message: 'Požadavek nepřišel přes web Softema Hub.' });
     });
   }
-  // Better-Auth reads the raw body, so it is mounted before the JSON parser.
-  app.getHttpAdapter().getInstance().all('/api/auth/{*path}', toNodeHandler(app.get<Auth>(AUTH)));
+  // Better-Auth reads the raw body, so it is mounted before the JSON parser. Only the allow-listed POST endpoints
+  // reach it; the exact, undecoded path is compared, so other spellings or methods get the same 404.
+  const authHandler = toNodeHandler(app.get<Auth>(AUTH));
+  const authPaths = new Set(PUBLIC_AUTH_PATHS.map(p => `/api/auth${p}`));
+  app.getHttpAdapter().getInstance().all('/api/auth/{*path}', (req: Request, res: Response) => {
+    if (req.method === 'POST' && authPaths.has(req.path)) return authHandler(req, res);
+    res.status(404).json({ code: 'NOT_FOUND', message: 'Tato adresa neexistuje.' });
+  });
   // A CSV import batch (250 rows) may be larger than an ordinary request; everything else stays small.
   const small = express.json({ limit: '100kb' }), importBatch = express.json({ limit: '2mb' });
   app.use((req: Request, res: Response, next: NextFunction) => (req.method === 'POST' && /^\/api\/v1\/workspaces\/[^/]+\/contacts\/import$/.test(req.path) ? importBatch : small)(req, res, next));

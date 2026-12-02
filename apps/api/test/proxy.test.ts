@@ -35,7 +35,7 @@ it('odpovědi API se nesmí ukládat do mezipaměti prohlížeče ani CDN', asyn
   const c = new Client(ctx.base);
   const h = { 'x-hub-proxy': SECRET };
   assert.equal((await c.req('POST', '/api/auth/sign-in/email', { email: USERS.member, password: process.env.SEED_USER_PASSWORD }, h)).status, 200);
-  for (const path of ['/api/v1/me', '/api/v1/me/sessions', '/api/auth/get-session']) {
+  for (const path of ['/api/v1/me', '/api/v1/me/sessions']) {
     const res = await fetch(ctx.base + path, { headers: { ...h, cookie: c.cookie } });
     assert.equal(res.status, 200, path);
     assert.equal(res.headers.get('cache-control'), 'no-store', path);
