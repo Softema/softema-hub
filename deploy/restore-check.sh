@@ -3,6 +3,9 @@
 # without network access and compares row counts per table with production. Nothing in production changes.
 set -euo pipefail
 cd "$(dirname "$0")"
+# shellcheck source=owner-env.sh
+. ./owner-env.sh
+owner=$(owner_env)   # before anything else: without the owner there is nothing to compare with
 DIR=${BACKUP_DIR:-/var/backups/softema-hub}
 dump=$(ls -1t "$DIR"/softema-hub-*.dump | head -1)
 name=softema-restore-check
@@ -18,7 +21,7 @@ docker exec -i "$name" pg_restore -U postgres -d postgres --no-owner --exit-on-e
 
 echo "Záloha: $(basename "$dump")"
 docker exec "$name" psql -U postgres -At -F ' ' -c "$counts" > /tmp/softema-restored.txt
-docker run --rm --network host --env-file <(grep -m1 '^DATABASE_OWNER_URL=' .env) \
+docker run --rm --network host --env-file <(printf '%s\n' "$owner") \
   -v "$PWD/supabase-ca.crt:/etc/softema/supabase-ca.crt:ro" postgres:17-alpine \
   sh -c "psql \"\$DATABASE_OWNER_URL\" -At -F ' ' -c \"$counts\"" > /tmp/softema-production.txt
 echo "tabulka obnoveno produkce"

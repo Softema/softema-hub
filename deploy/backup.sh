@@ -8,6 +8,8 @@ cd "$(dirname "$0")"
 DIR=${BACKUP_DIR:-/var/backups/softema-hub}
 KEEP=${BACKUP_KEEP_DAYS:-14}
 env_value() { grep -m1 "^$1=" .env | cut -d= -f2- || true; }
+# shellcheck source=owner-env.sh
+. ./owner-env.sh
 
 alert() {
   local to key from
@@ -22,7 +24,8 @@ trap 'echo "$(date -u +%FT%TZ) CHYBA zálohy"; alert' ERR
 
 mkdir -p "$DIR"; chmod 700 "$DIR"
 file="$DIR/softema-hub-$(date -u +%Y%m%d-%H%M).dump"
-docker run --rm --network host --env-file <(grep -m1 '^DATABASE_OWNER_URL=' .env) \
+owner=$(owner_env)   # deploy/.env.owner; fails (and alerts) when it is missing
+docker run --rm --network host --env-file <(printf '%s\n' "$owner") \
   -v "$PWD/supabase-ca.crt:/etc/softema/supabase-ca.crt:ro" postgres:17-alpine \
   sh -c 'pg_dump "$DATABASE_OWNER_URL" --format=custom --schema=hub' > "$file.part"
 # A dump that pg_restore cannot list is not a backup.

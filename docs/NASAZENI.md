@@ -8,7 +8,8 @@ prohlížeč ──HTTPS──> Vercel (web, proxy.ts) ──HTTPS + tajný klí
 
 - Prohlížeč mluví jen s webem. `apps/web/proxy.ts` přeposílá `/api/*` na backend a přidá hlavičku `x-hub-proxy` s tajným klíčem `HUB_PROXY_SECRET`. Backend jiné požadavky odmítne (kromě `/api/health`), takže ho nejde volat přímo a obcházet limity přihlášení.
 - Cookie přihlášení je na doméně webu. CORS není potřeba.
-- Tajné hodnoty jsou jen v `deploy/.env` na serveru a v proměnných projektu na Vercelu, nikdy v Gitu.
+- Tajné hodnoty jsou jen v `deploy/.env` (API) a `deploy/.env.owner` (vlastník databáze) na serveru a v proměnných projektu na Vercelu, nikdy v Gitu.
+- Běžící API vlastníka databáze nikdy nedostane. Migrace, hesla rolí a `bootstrap` běží v jednorázové službě `ops`, zálohy si vlastníka čtou samy. Podrobnosti v oddílu 9.
 
 **Stav:** prototyp v provozu. CSP, správa přihlášených zařízení a zámek účtu jsou nasazené. Chybí ověřené zálohy (Free plán Supabase zálohy nedělá), monitoring a kontrola backenďákem. Úplný stav podle interního standardu Softema je v [DEPLOY-CHECKLIST.md](DEPLOY-CHECKLIST.md). Zatím jen pro interní tým a smyšlené kontakty.
 
@@ -26,11 +27,13 @@ Migrace vytvoří schéma `hub`, role `hub_app` a `hub_auth` s RLS, rozšířen�
 sudo git clone https://github.com/Softema/softema-hub.git /opt/softema-hub
 cd /opt/softema-hub/deploy
 sudo cp .env.example .env && sudo chmod 600 .env
-sudo nano .env                      # vyplnit podle komentářů v souboru
+sudo cp .env.owner.example .env.owner && sudo chmod 600 .env.owner
+sudo nano .env                      # API: vyplnit podle komentářů v souboru
+sudo nano .env.owner                # vlastník databáze a hesla rolí, jen pro službu ops a zálohy
 sudo curl -fsS -o supabase-ca.crt https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt   # certifikát Supabase pro ověřené TLS
 openssl rand -hex 32                # pro BETTER_AUTH_SECRET a HUB_PROXY_SECRET (každý zvlášť), hesla rolí
 sudo docker compose build
-sudo docker compose run --rm --workdir /app api pnpm --filter @softema/db run deploy   # migrace + hesla rolí
+sudo docker compose run --rm ops pnpm --filter @softema/db run deploy   # migrace + hesla rolí
 sudo docker compose up -d
 curl -s http://127.0.0.1:4100/api/health   # {"status":"ok"}
 ```
@@ -61,7 +64,7 @@ Registrace je vypnutá, účty vznikají jen pozvánkou. První správkyně:
 
 ```sh
 cd /opt/softema-hub/deploy
-sudo docker compose run --rm --workdir /app -e BOOTSTRAP_EMAIL=jmeno@firma.cz api pnpm --filter @softema/db run bootstrap
+sudo docker compose run --rm -e BOOTSTRAP_EMAIL=jmeno@firma.cz ops pnpm --filter @softema/db run bootstrap
 ```
 
 Vypíše jednorázový odkaz `…/pozvanka#…`. Otevřete ho, zvolte jméno a heslo a zapněte dvoufázové ověření. Pak příkaz spusťte **znovu**, aby se z účtu stal správce agentury. Další lidi už zvete v aplikaci (Tým → Pozvat člena).
@@ -75,7 +78,7 @@ Vypíše jednorázový odkaz `…/pozvanka#…`. Otevřete ho, zvolte jméno a h
 ```sh
 cd /opt/softema-hub && sudo git pull
 cd deploy && sudo docker compose build
-sudo docker compose run --rm --workdir /app api pnpm --filter @softema/db run deploy
+sudo docker compose run --rm ops pnpm --filter @softema/db run deploy
 sudo docker compose up -d
 ```
 
@@ -83,7 +86,7 @@ Web na Vercelu se nasadí sám po pushi na `main`.
 
 ## 7. Zálohy
 
-Free plán Supabase zálohy nedělá, proto je dělá server. `deploy/backup.sh` jednou denně uloží výpis schématu `hub` (`pg_dump`, formát custom) do `/var/backups/softema-hub` (jen root). Záloha tak leží mimo Supabase, kde jsou data. Uchovává 14 dní (`BACKUP_KEEP_DAYS`) a každý výpis ověří přes `pg_restore --list`. Když záloha selže, přijde e-mail na `ALERT_EMAIL` z `deploy/.env` (přes Resend).
+Free plán Supabase zálohy nedělá, proto je dělá server. `deploy/backup.sh` jednou denně uloží výpis schématu `hub` (`pg_dump`, formát custom) do `/var/backups/softema-hub` (jen root). Záloha tak leží mimo Supabase, kde jsou data. Uchovává 14 dní (`BACKUP_KEEP_DAYS`) a každý výpis ověří přes `pg_restore --list`. Když záloha selže, přijde e-mail na `ALERT_EMAIL` z `deploy/.env` (přes Resend). Vlastníka databáze čte z `deploy/.env.owner` (`deploy/owner-env.sh`).
 
 ```sh
 echo '30 2 * * * root /opt/softema-hub/deploy/backup.sh >> /var/log/softema-hub-backup.log 2>&1' | sudo tee /etc/cron.d/softema-hub-backup
@@ -93,7 +96,7 @@ sudo /opt/softema-hub/deploy/restore-check.sh   # test obnovy: dočasný Postgre
 
 **Obnova do Supabase** (jen po rozhodnutí, přepíše data): `pg_restore --clean --if-exists --schema=hub -d "$DATABASE_OWNER_URL" <soubor>`. Role `hub_app`/`hub_auth` a rozšíření ve schématu `extensions` výpis neobsahuje. Vytvoří je migrace (`pnpm --filter @softema/db run deploy`).
 
-Výpis obsahuje hashe hesel a zašifrované 2FA klíče. Kopie mimo server proto jen šifrovaně.
+Výpis obsahuje hashe hesel a zašifrované 2FA klíče. Kopie mimo server proto jen šifrovaně. Návrh je v [ZALOHY-MIMO-VPS.md](ZALOHY-MIMO-VPS.md), čeká na rozhodnutí o úložišti.
 
 ## 8. Monitoring
 
@@ -104,3 +107,44 @@ Výpis obsahuje hashe hesel a zašifrované 2FA klíče. Kopie mimo server proto
 - platnost certifikátů aspoň 14 dní.
 
 Selhání pošle GitHub e-mailem tomu, kdo naposledy změnil plán (`cron`) v tomto souboru. Doručení e-mailů z Actions se nastavuje v GitHubu: Settings → Notifications → Actions. Ruční spuštění: Actions → Monitor Softema Hub → Run workflow. GitHub plán pozastaví po 60 dnech bez commitu, pak ho stačí znovu zapnout.
+
+## 9. Vlastník databáze mimo běžící API
+
+Vlastník (`postgres` v Supabase) obchází RLS a mění schéma. Proto ho dostávají jen činnosti, které ho opravdu potřebují:
+
+| Činnost | Kde běží | Odkud bere vlastníka |
+| --- | --- | --- |
+| migrace a hesla rolí (`deploy`), první správce (`bootstrap`) | `docker compose run --rm ops …` | `deploy/.env.owner` |
+| noční záloha, test obnovy | `backup.sh`, `restore-check.sh` | `deploy/.env.owner` přes `owner-env.sh` |
+| **běžící API** | `docker compose up -d` (služba `api`) | **nikdy**: compose mu proměnnou nastaví prázdnou a API v produkci s vyplněnou hodnotou odmítne nastartovat |
+
+Služba `ops` má profil `ops`, takže ji `docker compose up` nespustí. Nemá porty ani Traefik a po doběhnutí se smaže (`--rm`).
+
+### Přepnutí serveru (jednorázově, jen na výslovný pokyn)
+
+Do té doby funguje i původní rozložení: `ops` i zálohy přečtou vlastníka z `deploy/.env` (zálohy do logu napíšou varování), API ho dostane prázdného.
+
+```sh
+cd /opt/softema-hub && sudo git pull && cd deploy
+# 1. Vlastníka a hesla rolí přesunout do .env.owner. Hodnoty se nikde nevypisují.
+sudo install -m 600 /dev/null .env.owner
+sudo sh -c "grep -E '^(DATABASE_OWNER_URL|DATABASE_APP_PASSWORD|DATABASE_AUTH_PASSWORD)=' .env > .env.owner"
+sudo grep -c '^DATABASE_OWNER_URL=.' .env.owner          # musí vypsat 1
+sudo sed -i -E '/^(DATABASE_OWNER_URL|DATABASE_APP_PASSWORD|DATABASE_AUTH_PASSWORD)=/d' .env
+# 2. Nový obraz, migrace přes ops, restart API.
+sudo docker compose build
+sudo docker compose run --rm ops pnpm --filter @softema/db run deploy
+sudo docker compose up -d
+```
+
+### Ověření
+
+```sh
+sudo docker compose exec api sh -c 'test -z "$DATABASE_OWNER_URL" && echo "API bez vlastníka: OK"'
+sudo grep -c '^DATABASE_OWNER_URL=' .env                 # 0
+curl -s http://127.0.0.1:4100/api/health                 # {"status":"ok"}
+sudo /opt/softema-hub/deploy/backup.sh                   # bez řádku VAROVÁNÍ
+sudo /opt/softema-hub/deploy/restore-check.sh            # počty řádků se shodují
+```
+
+**Návrat:** obsah `.env.owner` vrátit do `.env` a soubor smazat. Zálohy i `ops` pak znovu čtou `.env`, API zůstane bez vlastníka.

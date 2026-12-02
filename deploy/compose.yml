@@ -1,19 +1,30 @@
 # API server on the VPS. Run from the deploy/ folder of a clone of the repository:
 #   docker compose up -d --build
-# Secrets live only in deploy/.env on the server (template: deploy/.env.example), never in Git.
+# Secrets live only in deploy/.env (API) and deploy/.env.owner (database owner) on the server, never in Git.
 #
 # HTTPS: the server already runs Traefik (root_default network, certificate resolver "mytlschallenge") for n8n.
 # The API joins that network and is published under API_HOSTNAME with a Let's Encrypt certificate; nothing in the
 # existing Traefik or n8n setup changes. Port 4100 is additionally open on 127.0.0.1 for checks on the server.
+#
+# Database owner: only the one-off "ops" service gets DATABASE_OWNER_URL (migrations, role passwords, bootstrap):
+#   docker compose run --rm ops pnpm --filter @softema/db run deploy
+# It has the "ops" profile, so `docker compose up` never starts it. The running API never sees the owner, even if an
+# older deploy/.env still contains it: the variable is forced empty below, and the API refuses to start otherwise.
 name: softema-hub
+
+x-image: &image
+  image: softema-hub-api:local
+  build:
+    context: ..
+    dockerfile: apps/api/Dockerfile
+
 services:
   api:
-    build:
-      context: ..
-      dockerfile: apps/api/Dockerfile
+    <<: *image
     env_file: .env
     environment:
       NODE_ENV: production
+      DATABASE_OWNER_URL: ""
     ports:
       - "127.0.0.1:4100:4100"
     # Supabase root CA: database URLs use sslmode=verify-full, so the connection is encrypted and the server checked.
@@ -32,6 +43,21 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+
+  # One-off tasks with the database owner. No ports, no Traefik, not restarted, removed after the run (--rm).
+  ops:
+    <<: *image
+    profiles: [ops]
+    working_dir: /app
+    env_file:
+      - path: .env
+      - path: .env.owner
+        required: false   # until the server is switched over, the owner may still be in .env (docs/NASAZENI.md)
+    environment:
+      NODE_ENV: production
+    volumes:
+      - ./supabase-ca.crt:/etc/softema/supabase-ca.crt:ro
+    restart: "no"
 
 networks:
   traefik:

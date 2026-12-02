@@ -23,7 +23,7 @@ Požadavek prochází třemi nezávislými vrstvami:
 
 | Databázová role | Použití | Oprávnění |
 | --- | --- | --- |
-| vlastník | jen migrace a seed identit | vlastní schéma `hub` |
+| vlastník | jen migrace, hesla rolí, `bootstrap`, seed (lokálně) a zálohy; běžící API ho nikdy nedostane (služba `ops`, `deploy/.env.owner`) | vlastní schéma `hub` |
 | `hub_app` | API | bez `BYPASSRLS`, tenant tabulky pod FORCE RLS, z `user` jen `id, name, email, twoFactorEnabled`, bez hesel, session a tajemství 2FA, z `invitation` vše kromě `token_hash` |
 | `hub_auth` | Better-Auth | jen `user`, `session`, `account`, `verification`, `twoFactor` |
 

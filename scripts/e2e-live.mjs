@@ -28,8 +28,10 @@ const env = { ...process.env, NODE_ENV: 'production', NEXT_PUBLIC_APP_MODE: 'liv
 const run = (args, extra = {}) => { const r = spawnSync('pnpm', args, { stdio: 'inherit', env: { ...env, ...extra }, shell }); if (r.status) process.exit(r.status); };
 run(['--filter', '@softema/db', 'run', 'setup'], { NODE_ENV: 'development' });
 run(['--filter', '@softema/web', 'run', 'build']);
-const api = start(['--filter', '@softema/api', 'exec', 'tsx', 'src/main.ts'], env);
-const web = start(['--filter', '@softema/web', 'exec', 'next', 'start', '--port', port], env);
+// Like production: only the setup above gets the database owner; the running API and web never do (deploy/compose.yml).
+const runtime = { ...env, DATABASE_OWNER_URL: '' };
+const api = start(['--filter', '@softema/api', 'exec', 'tsx', 'src/main.ts'], runtime);
+const web = start(['--filter', '@softema/web', 'exec', 'next', 'start', '--port', port], runtime);
 const up = async url => { for (let i = 0; i < 80; i++) { try { const r = await fetch(url); if (r.status < 500) return; } catch { /* not yet */ } await new Promise(r => setTimeout(r, 250)); } throw new Error(`Nenaběhlo: ${url}`); };
 let code = 1;
 try {

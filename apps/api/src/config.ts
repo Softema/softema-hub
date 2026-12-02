@@ -20,7 +20,13 @@ const schema = z.object({
    * carry it, so nobody can call the API directly and fake `x-forwarded-for` to dodge the sign-in limits.
    */
   HUB_PROXY_SECRET: z.string().min(32, 'HUB_PROXY_SECRET musí mít aspoň 32 znaků.').optional(),
+  /**
+   * Never used by the API: the owner can bypass RLS and change the schema. It belongs only to the one-off "ops" service
+   * (deploy/compose.yml). Read here just so that a production API holding it refuses to start.
+   */
+  DATABASE_OWNER_URL: z.string().optional(),
 }).superRefine((c, ctx) => {
+  if (c.NODE_ENV === 'production' && c.DATABASE_OWNER_URL) ctx.addIssue({ code: 'custom', path: ['DATABASE_OWNER_URL'], message: 'API v produkci nesmí dostat DATABASE_OWNER_URL. Patří jen do deploy/.env.owner pro službu ops (docs/NASAZENI.md).' });
   if (c.MAIL_PROVIDER === 'resend' && (!c.RESEND_API_KEY || !c.MAIL_FROM)) ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'MAIL_PROVIDER=resend potřebuje RESEND_API_KEY a MAIL_FROM.' });
   if (c.NODE_ENV === 'production' && !c.HUB_PROXY_SECRET) ctx.addIssue({ code: 'custom', path: ['HUB_PROXY_SECRET'], message: 'V produkci je HUB_PROXY_SECRET povinný.' });
 });
