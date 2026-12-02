@@ -74,8 +74,23 @@ test('špatné heslo ukáže chybu a nepustí dál; registrace je vypnutá', asy
   await login(page, MEMBER, 'spatne-heslo-123456');
   await expect(page.locator('.a-error')).toHaveText('Nesprávný e-mail nebo heslo.');
   await expect(page).toHaveURL(/\/prihlaseni/);
+  // No public sign-up: /registrace explains invitations instead of offering a form.
   await page.goto('/registrace');
-  await expect(page).toHaveURL(/\/prihlaseni/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Registrace není veřejná.' })).toBeVisible();
+  await expect(page.locator('form')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Mám účet, přihlásit se' })).toHaveAttribute('href', '/prihlaseni');
+});
+
+test('veřejný web vede k účtu přes pozvánku, ne do aplikace', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('main').getByRole('link', { name: 'Jak získat přístup' }).first().click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Účet dostanete pozvánkou.' })).toBeInViewport();
+  for (const path of ['/', '/funkce']) {
+    await page.goto(path);
+    await expect(page.locator('a[href^="/aplikace"], a[href^="/registrace"]')).toHaveCount(0);
+  }
+  await expect(page.locator('#kontakty .m-status')).toHaveText('V provozu');
+  await expect(page.locator('#kampane .m-status')).toHaveText('Připravujeme');
 });
 
 test('přihlášení, seznam s hledáním bez diakritiky, detail a odhlášení', async ({ page }, info) => {

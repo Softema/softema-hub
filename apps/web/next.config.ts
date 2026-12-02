@@ -59,8 +59,8 @@ const nextConfig: NextConfig = {
     async redirects() {
       return [
         { source: '/aplikace', missing: noSession, destination: '/prihlaseni', permanent: false },
-        { source: '/registrace', destination: '/prihlaseni', permanent: false },
       ];
+      // /registrace stays: it explains that accounts come from invitations (InviteOnlyPage in app/access.tsx).
     },
   } : {}),
 };
