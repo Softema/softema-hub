@@ -35,7 +35,7 @@ sudo docker compose up -d
 curl -s http://127.0.0.1:4100/api/health   # {"status":"ok"}
 ```
 
-`deploy` spouští jen migrace a role. **Seed se smyšlenými účty online nikdy nespouštějte** (`db:setup`, `db:seed`).
+`deploy` spouští jen migrace a role. **Seed se smyšlenými účty online nikdy nespouštějte** (`db:setup`, `db:seed`). `db:setup`, `db:seed` a `db:reset` to samy odmítnou dřív, než cokoli zapíšou ([local-only.ts](../packages/db/scripts/local-only.ts)), a to při `NODE_ENV=production`, u adresy mimo tento počítač i u lokálního tunelu do databáze s rolemi Supabase nebo jiného cloudu nebo se skutečnými účty. Nepoznají tunel do vlastního serveru, který zatím žádné skutečné účty nemá.
 
 ### HTTPS pro backend
 

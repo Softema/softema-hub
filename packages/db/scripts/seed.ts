@@ -1,11 +1,14 @@
 // Fictional, disposable data: one agency, two workspaces, four users. Safe to run repeatedly.
-// E-mail domains use the reserved `.example` TLD.
+// E-mail domains use the reserved `.example` TLD. Refuses anything but a local database (local-only.ts).
 import { hash } from '@node-rs/argon2';
 import { symmetricEncrypt } from 'better-auth/crypto';
 import { normalizeEmail, normalizeSearch } from '@softema/shared';
 import { createClient, withTenant } from '../src/index';
 import { seedTotpSecret } from '../src/seed-auth';
 import { required } from './env';
+import { assertLocalDatabase } from './local-only';
+
+await assertLocalDatabase('db:seed');
 
 const AGENCY = '10000000-0000-4000-8000-000000000001';
 export const WORKSPACE_A = '20000000-0000-4000-8000-00000000000a';
