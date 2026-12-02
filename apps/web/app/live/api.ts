@@ -1,5 +1,5 @@
 /** Client of the local API. Every request reports failure explicitly: nothing here assumes a write succeeded. */
-import { keepPreviousData, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ActivityPageDto, type ApiErrorBody, type ContactBulkInput, type ContactBulkResultDto, type ContactCreateInput, type ContactDetailDto, type ContactDto, type ContactListDto, type ContactUpdateInput, type ErrorCode, type ImportBatchInput, type ImportCheckDto, type ImportResultDto, type InvitationAcceptedDto, type InvitationAcceptInput, type InvitationCreateInput, type InvitationDto, type InvitationPreviewDto, type MeDto, type MemberDto, type NoteDto, PASSWORD_MIN, type SegmentCreateInput, type SegmentDto, type SegmentMatch, type SegmentPreviewDto, type SegmentRule, type SegmentUpdateInput, type SessionDto, type TagDto, type WorkspaceCreateInput, type WorkspaceDto, type WorkspaceRole } from '@softema/shared';
 
 export class ApiFailure extends Error {
@@ -69,7 +69,16 @@ export function useCreateWorkspace() {
 }
 export const useContacts = (w: string, p: ListParams) => useQuery({ queryKey: ['contacts', w, p], queryFn: () => request<ContactListDto>(`${ws(w)}/contacts${qs(p)}`), placeholderData: keepPreviousData });
 export const useContact = (w: string, id: string) => useQuery({ queryKey: ['contact', w, id], queryFn: () => request<ContactDetailDto>(`${ws(w)}/contacts/${id}`) });
-export const useActivities = (w: string, id: string) => useQuery({ queryKey: ['activities', w, id], queryFn: () => request<ActivityPageDto>(`${ws(w)}/contacts/${id}/activities`) });
+/**
+ * Timeline page by page (50 events each, newest first). Each next page starts after the last event already shown,
+ * so events added meanwhile never shift it. A refetch after a write reloads from the top and re-derives the cursors.
+ */
+export const useActivities = (w: string, id: string) => useInfiniteQuery({
+  queryKey: ['activities', w, id],
+  queryFn: ({ pageParam }) => request<ActivityPageDto>(`${ws(w)}/contacts/${id}/activities${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`),
+  initialPageParam: null as string | null,
+  getNextPageParam: last => last.nextCursor,
+});
 export const useTags = (w: string) => useQuery({ queryKey: ['tags', w], queryFn: () => request<TagDto[]>(`${ws(w)}/tags`) });
 export const useCustomFieldNames = (w: string) => useQuery({ queryKey: ['custom-fields', w], queryFn: () => request<string[]>(`${ws(w)}/custom-fields`) });
 export const useSegments = (w: string) => useQuery({ queryKey: ['segments', w], queryFn: () => request<SegmentDto[]>(`${ws(w)}/segments`) });

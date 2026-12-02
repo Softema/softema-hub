@@ -271,9 +271,15 @@ export class ContactsService {
   activities(actor: Actor, id: string, cursor?: string, limit = 50): Promise<ActivityPageDto> {
     return this.tx(actor, async tx => {
       await this.live(tx, actor, id);
+      // The cursor is the last event of the previous page. One that is malformed or belongs to another contact would
+      // silently restart from the top and show the same events again, so it is refused instead.
+      if (cursor !== undefined && !(isUuid(cursor) && await tx.activity.count({ where: { id: cursor, workspaceId: actor.workspaceId, contactId: id } }))) {
+        throw new ApiError(422, 'VALIDATION_FAILED', 'Neplatná pozice v časové ose. Načtěte kontakt znovu.', { cursor: 'Neplatná pozice v časové ose.' });
+      }
+      // Ordered by time and then id: events written in one transaction share created_at, the id keeps them in a fixed order.
       const rows = await tx.activity.findMany({
         where: { workspaceId: actor.workspaceId, contactId: id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1,
-        ...(cursor && isUuid(cursor) ? { cursor: { id: cursor }, skip: 1 } : {}),
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         select: { id: true, type: true, payload: true, createdAt: true, actor: { select: { id: true, name: true } } },
       });
       const items = rows.slice(0, limit).map((a): ActivityDto => { const p = a.payload as { title?: string; detail?: string }; return { id: a.id, type: a.type as ActivityKind, title: p.title ?? '', detail: p.detail ?? '', actor: a.actor, createdAt: a.createdAt.toISOString() }; });

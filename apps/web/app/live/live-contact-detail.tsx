@@ -1,6 +1,6 @@
 'use client';
 /* Contact detail over the API: profile, tags, custom fields, stage, owner, notes and timeline. */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ArrowLeft, Building2, ListPlus, Mail, MapPin, Pencil, Phone, Plus, RefreshCw, StickyNote, Tag as TagIcon, Trash2, User, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { CONTACT_STAGES, CUSTOM_FIELDS, type ActivityDto, type ContactDetailDto, type ContactStage, normalizeSearch, STAGE_LABEL } from '@softema/shared';
@@ -102,18 +102,31 @@ function Detail({ c, back }: { c: ContactDetailDto; back: React.ReactNode }) {
 function Timeline({ id }: { id: string }) {
   const { workspace } = useLive();
   const q = useActivities(workspace.id, id);
+  const list = useRef<HTMLDivElement>(null);
+  const [announce, setAnnounce] = useState('');
   if (q.isPending) return <div className="tab-pad"><LoadingBlock label="Načítám časovou osu…" /></div>;
-  if (q.isError) return <div className="tab-pad"><LoadFailure error={q.error} onRetry={() => void q.refetch()} title="Časovou osu se nepodařilo načíst" /></div>;
-  const items = q.data.items;
+  if (q.isError && !q.data) return <div className="tab-pad"><LoadFailure error={q.error} onRetry={() => void q.refetch()} title="Časovou osu se nepodařilo načíst" /></div>;
+  // A refetch after a write can return an event again at a page boundary: each event is shown once.
+  const seen = new Set<string>();
+  const items = q.data.pages.flatMap(p => p.items).filter(a => !seen.has(a.id) && seen.add(a.id));
   if (!items.length) return <p className="tab-pad muted">Zatím žádné aktivity.</p>;
+  const loadOlder = async () => {
+    const before = items.length;
+    const r = await q.fetchNextPage();
+    if (r.isError) return;
+    const added = new Set<string>(), all = (r.data?.pages ?? []).flatMap(p => p.items).filter(a => !added.has(a.id) && added.add(a.id));
+    setAnnounce(`Načteno ${all.length - before} starších událostí.`);
+    // Keyboard users continue where the new events start (the button may disappear when nothing older is left).
+    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-index="${before}"]`)?.focus());
+  };
   return (
-    <div className="timeline">
+    <div className="timeline" ref={list}>
       {items.map((a, k) => {
         const [Icon, tone] = ICON[a.type] ?? [User, 'gray']; const day = fmtDate(a.createdAt); const head = k === 0 || fmtDate(items[k - 1].createdAt) !== day;
         return (
           <React.Fragment key={a.id}>
             {head && <p className="timeline-date">{day}</p>}
-            <div className="timeline-item">
+            <div className="timeline-item" data-index={k} tabIndex={-1}>
               <span className={'activity-icon ' + tone}><Icon aria-hidden /></span>
               <div className="timeline-body">
                 <div className="flex-row spread"><h3>{a.title}</h3><small>{fmtTime(a.createdAt)}</small></div>
@@ -123,6 +136,13 @@ function Timeline({ id }: { id: string }) {
           </React.Fragment>
         );
       })}
+      <div className="timeline-more">
+        {q.isFetchNextPageError && <p role="alert" className="timeline-more-error">Starší události se nepodařilo načíst. {message(q.error)}</p>}
+        {q.hasNextPage
+          ? <Btn onClick={() => void loadOlder()} disabled={q.isFetchingNextPage} aria-busy={q.isFetchingNextPage}>{q.isFetchingNextPage ? 'Načítám starší události…' : q.isFetchNextPageError ? 'Zkusit znovu' : 'Načíst starší události'}</Btn>
+          : items.length > 50 && <p className="small muted">Toto je začátek historie kontaktu.</p>}
+        <span className="sr-only" role="status">{announce}</span>
+      </div>
     </div>
   );
 }

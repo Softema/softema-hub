@@ -136,6 +136,10 @@ input[type=file]:hover::file-selector-button { background: var(--surface-3); }
 .contact-info .kv:first-of-type { margin-top: var(--sp-3); }
 .contact-info .info-row a { color: inherit; }
 .timeline-filter { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-4) var(--sp-6) 0; }
+/* "Načíst starší události" under the database timeline; a failed page keeps what is shown and offers a retry. */
+.timeline-more { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-4) 0 var(--sp-2); }
+.timeline-more-error { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl); background: var(--tone-red-bg); color: var(--tone-red-fg); font-size: 14px; text-align: center; }
+.timeline-item:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; border-radius: var(--r-ctl); }
 .timeline-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 13px; color: var(--ink-3); text-align: left; }
 .timeline-link:hover { color: var(--brand-ink); }
 .side-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-2); }

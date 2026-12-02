@@ -665,3 +665,28 @@ test('nový web se starším API (bez agencies v /me) funguje, jen nenabízí za
   await expect(page.getByRole('menuitem', { name: 'Nový klientský prostor' })).toHaveCount(0);
   await ctx.close();
 });
+
+test('časová osa: starší události se načítají po stránkách ve správném pořadí', async ({ page }) => {
+  await login(page, MEMBER);
+  await expect(page.getByRole('heading', { level: 1, name: 'Kontakty' })).toBeVisible();
+  const { id } = await createContact(page, `Historie ${Date.now().toString(36)}`);
+  // 60 numbered tags through the API: each writes one timeline event with its name, H01 oldest, H60 newest.
+  const origin = new URL(page.url()).origin;
+  for (let i = 1; i <= 60; i++) {
+    const r = await page.request.post(`/api/v1/workspaces/${WS_A}/contacts/${id}/tags`, { data: { name: `H${String(i).padStart(2, '0')}` }, headers: { origin } });
+    expect(r.status()).toBe(201);
+  }
+  await page.reload();
+  const titles = page.locator('.timeline-item h3');
+  const more = page.getByRole('button', { name: 'Načíst starší události' });
+  await expect(titles).toHaveCount(50);
+  await expect(titles.first()).toHaveText('Přidán štítek H60');
+  await expect(titles.nth(49)).toHaveText('Přidán štítek H11');
+  await more.click();
+  await expect(titles).toHaveCount(61);
+  await expect(more).toHaveCount(0);
+  await expect(page.getByText('Toto je začátek historie kontaktu.')).toBeVisible();
+  await expect(page.locator('.timeline-item[data-index="50"]')).toBeFocused();
+  const expected = [...Array.from({ length: 60 }, (_, i) => `Přidán štítek H${String(60 - i).padStart(2, '0')}`), 'Kontakt přidán do databáze'];
+  await expect(titles).toHaveText(expected);
+});
