@@ -75,6 +75,8 @@ Vypíše jednorázový odkaz `…/pozvanka#…`. Otevřete ho, zvolte jméno a h
 
 ## 6. Aktualizace
 
+Postup pro změny od 2. 12. 2026 (migrace `0005`, služba `ops`, návrat při chybě) je v [NASAZENI-API-2026-12.md](NASAZENI-API-2026-12.md).
+
 ```sh
 cd /opt/softema-hub && sudo git pull
 cd deploy && sudo docker compose build

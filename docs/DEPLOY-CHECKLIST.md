@@ -27,6 +27,8 @@ Podle interního standardu Softema „Jednotný stack pro nové aplikace“ (v2.
 | 11 | Monitoring s upozorněním; funkční test po vydání | ✅ | `.github/workflows/monitor.yml` každých 15 min: web → API → DB (`/api/health` vrací 503 bez DB), hlavičky, ochrana backendu, certifikáty. Selhání GitHub pošle e-mailem. Po vydání ověřeno: health, `no-store`, 401 na špatné heslo, CSP/HSTS. |
 | 12 | VPS: data přežijí restart; Tunnel | ✅ / N/A | API je bezstavové (data v Supabase), `restart: unless-stopped`, po nasazení 18. 11. naběhlo samo. Tunnel N/A, viz odchylky. Správa přes SSH klíčem. |
 
+**Nenasazené změny API (2. 12. 2026):** web na Vercelu je aktuální, API na VPS běží ve verzi před commitem `1f9ea4a`. V produkci proto zatím neplatí omezení cest Better-Auth, oddělení vlastníka databáze, zakládání prostorů ani kontrola kurzoru časové osy. Postup je v [NASAZENI-API-2026-12.md](NASAZENI-API-2026-12.md).
+
 ## Kontrola kritických změn (str. 3)
 
 Přihlášení, 2FA, role, pozvánky, RLS a nasazení vznikly s AI. **Standard vyžaduje kontrolu backenďákem**, ta zatím neproběhla. Podklady: [ARCHITECTURE.md](ARCHITECTURE.md), migrace v `packages/db/prisma/migrations/`, testy v `apps/api/test/`.
