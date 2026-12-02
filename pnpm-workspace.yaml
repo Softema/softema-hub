@@ -30,12 +30,22 @@ overrides:
   brace-expansion@1: ^1.1.21
   brace-expansion@5: ^5.0.12
   js-yaml@4: ^4.3.2
-  minimatch@10: ^11.0.1
+  # 11.0.9: GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75 (1. 12. 2026).
+  minimatch@10: ^11.0.9
+  minimatch@11: ^11.0.9
   esbuild: ^0.28.1
-# Known advisories without a fix that do not reach the app. Each entry needs a reason;
-# remove it as soon as a patched version exists.
+  # GHSA-7589-6fvf-x4pw (ReDoS, fixed in 3.22.1). @prisma/config 7.10.1 pins effect 3.20.0; 3.22 is a compatible minor.
+  effect@3: ^3.22.5
+# Known advisories without a usable fix that do not reach the app. Each entry needs a reason;
+# remove it as soon as a patched version can be installed.
 auditConfig:
   ignoreGhsas:
+    # cross-spawn command injection through cmd.exe (1. 12. 2026). Only on Windows and only with
+    # untrusted arguments to a batch file. ESLint and the Prisma CLI (@prisma/dev, also reachable from
+    # @prisma/client) use it with our own arguments; the API runs on Linux. The fix 7.1.x was released
+    # 28. 11. and minimumReleaseAge blocks it until 5. 12. 2026. After that day remove this entry
+    # and add the override `cross-spawn@7: ^7.1.2`.
+    - GHSA-ghv9-86vm-4v8m
     # picomatch ReDoS (18. 11. 2026, no patched version yet). Only the dev lint and
     # build tooling uses it on globs from our own config, never on user input, and it
     # is not part of the web or API runtime (`pnpm audit --prod` is clean).
