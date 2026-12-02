@@ -217,12 +217,28 @@ export const invitationTokenSchema = z.strictObject({ token });
 export const invitationAcceptSchema = z.strictObject({ token, name: name.optional(), password: passwordSchema.optional() });
 export type InvitationAcceptInput = z.input<typeof invitationAcceptSchema>;
 
+/* ---------- workspaces ---------- */
+/** Name of a client workspace: whitespace collapsed, unique within the agency regardless of case (checked in the database). */
+export const WORKSPACE_NAME = { min: 2, max: 80 } as const;
+export const workspaceCreateSchema = z.strictObject({
+  agencyId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'Vyberte agenturu.'),
+  name: z.string().transform(v => v.trim().replace(/\s+/g, ' '))
+    .pipe(z.string().min(WORKSPACE_NAME.min, `Název musí mít aspoň ${WORKSPACE_NAME.min} znaky.`).max(WORKSPACE_NAME.max, `Název může mít nejvýše ${WORKSPACE_NAME.max} znaků.`)
+      .refine(v => !/[\u0000-\u001f\u007f]/.test(v), 'Název obsahuje nepovolené znaky.')),
+});
+export type WorkspaceCreateInput = z.input<typeof workspaceCreateSchema>;
+
 /* ---------- responses ---------- */
 export interface UserRef { id: string; name: string }
 export interface TagDto { id: string; name: string }
 export interface WorkspaceDto { id: string; name: string; kind: 'internal' | 'client'; role: Role }
-/** `twoFactorRequired`: the user administers at least one workspace and must turn on 2FA before working with data. */
-export interface MeDto { user: { id: string; name: string; email: string; twoFactorEnabled: boolean; twoFactorRequired: boolean }; workspaces: WorkspaceDto[] }
+/** An agency the user administers: they may create its client workspaces. */
+export interface AgencyDto { id: string; name: string }
+/**
+ * `twoFactorRequired`: the user administers at least one workspace or an agency and must turn on 2FA before working with data.
+ * `agencies`: agencies the user administers (empty for everybody else).
+ */
+export interface MeDto { user: { id: string; name: string; email: string; twoFactorEnabled: boolean; twoFactorRequired: boolean }; workspaces: WorkspaceDto[]; agencies: AgencyDto[] }
 export interface MemberDto extends UserRef { email: string; role: Role; twoFactorEnabled: boolean }
 export interface InvitationDto { id: string; email: string; role: WorkspaceRole; invitedBy: UserRef | null; createdAt: string; expiresAt: string }
 export interface InvitationPreviewDto { workspaceName: string; email: string; role: WorkspaceRole; accountExists: boolean }

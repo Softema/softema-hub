@@ -1,6 +1,6 @@
 /** Client of the local API. Every request reports failure explicitly: nothing here assumes a write succeeded. */
 import { keepPreviousData, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ActivityPageDto, type ApiErrorBody, type ContactBulkInput, type ContactBulkResultDto, type ContactCreateInput, type ContactDetailDto, type ContactDto, type ContactListDto, type ContactUpdateInput, type ErrorCode, type ImportBatchInput, type ImportCheckDto, type ImportResultDto, type InvitationAcceptedDto, type InvitationAcceptInput, type InvitationCreateInput, type InvitationDto, type InvitationPreviewDto, type MeDto, type MemberDto, type NoteDto, PASSWORD_MIN, type SegmentCreateInput, type SegmentDto, type SegmentMatch, type SegmentPreviewDto, type SegmentRule, type SegmentUpdateInput, type SessionDto, type TagDto, type WorkspaceRole } from '@softema/shared';
+import { type ActivityPageDto, type ApiErrorBody, type ContactBulkInput, type ContactBulkResultDto, type ContactCreateInput, type ContactDetailDto, type ContactDto, type ContactListDto, type ContactUpdateInput, type ErrorCode, type ImportBatchInput, type ImportCheckDto, type ImportResultDto, type InvitationAcceptedDto, type InvitationAcceptInput, type InvitationCreateInput, type InvitationDto, type InvitationPreviewDto, type MeDto, type MemberDto, type NoteDto, PASSWORD_MIN, type SegmentCreateInput, type SegmentDto, type SegmentMatch, type SegmentPreviewDto, type SegmentRule, type SegmentUpdateInput, type SessionDto, type TagDto, type WorkspaceCreateInput, type WorkspaceDto, type WorkspaceRole } from '@softema/shared';
 
 export class ApiFailure extends Error {
   constructor(readonly status: number, readonly code: ErrorCode | 'NETWORK' | 'AUTH', message: string, readonly fields?: Record<string, string>) { super(message); }
@@ -57,7 +57,16 @@ const ws = (id: string) => `/workspaces/${id}`;
 export interface ListParams { q?: string; stage?: string; tag?: string; source?: string; sort?: string; page?: number }
 const qs = (p: ListParams) => { const u = new URLSearchParams(); for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== '') u.set(k, String(v)); const s = u.toString(); return s ? `?${s}` : ''; };
 
-export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => request<MeDto>('/me') });
+/**
+ * The web is deployed by Vercel on every push, the API on the VPS only on request: an older API answers /me without
+ * `agencies`. Treated as none, so the app keeps working and simply offers no workspace creation until the API is updated.
+ */
+export const useMe = () => useQuery({ queryKey: ['me'], queryFn: async () => { const me = await request<MeDto>('/me'); return { ...me, agencies: me.agencies ?? [] }; } });
+/** A new client workspace of an agency (agency administrators only). Refreshes /me, so the switcher lists it. */
+export function useCreateWorkspace() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (v: WorkspaceCreateInput) => send<WorkspaceDto>('POST', '/workspaces', v), onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }) });
+}
 export const useContacts = (w: string, p: ListParams) => useQuery({ queryKey: ['contacts', w, p], queryFn: () => request<ContactListDto>(`${ws(w)}/contacts${qs(p)}`), placeholderData: keepPreviousData });
 export const useContact = (w: string, id: string) => useQuery({ queryKey: ['contact', w, id], queryFn: () => request<ContactDetailDto>(`${ws(w)}/contacts/${id}`) });
 export const useActivities = (w: string, id: string) => useQuery({ queryKey: ['activities', w, id], queryFn: () => request<ActivityPageDto>(`${ws(w)}/contacts/${id}/activities`) });

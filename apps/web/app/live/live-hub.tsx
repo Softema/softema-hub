@@ -3,8 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { ArrowUpRight, Check, ChevronRight, ChevronsUpDown, LogOut, Menu, ShieldCheck, UserCog, Users, Workflow } from 'lucide-react';
-import { ROLE_LABEL } from '@softema/shared';
+import { ArrowUpRight, Check, ChevronRight, ChevronsUpDown, LogOut, Menu, Plus, ShieldCheck, UserCog, Users, Workflow } from 'lucide-react';
+import { type MeDto, ROLE_LABEL } from '@softema/shared';
 import { Sidebar, SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Toaster } from '@/components/ui/sonner';
@@ -13,9 +13,10 @@ import { ThemeMenu } from '../theme';
 import { createQueryClient, signOut, useMe } from './api';
 import { LoadFailure, LoadingBlock } from './live-ui';
 import { LiveContacts } from './live-contacts';
-import { LiveProvider, useLive, useLiveRoute } from './live-state';
+import { LIVE_WORKSPACE_KEY, LiveProvider, useLive, useLiveRoute } from './live-state';
 import { ForcedTwoFactor, LiveSecurity } from './live-security';
 import { LiveTeam } from './live-team';
+import { CreateWorkspaceDialog } from './live-workspace-create';
 import '../product.css';
 import '../theme-legacy.css';
 import '../shell.css';
@@ -24,6 +25,7 @@ import '../modules.css';
 function Navigation() {
   const { me, workspace, setWorkspace, go, route } = useLive();
   const { setOpenMobile } = useSidebar();
+  const [creating, setCreating] = useState(false);
   const icon = (name: string) => <span className="workspace-icon">{name.slice(0, 1).toUpperCase()}</span>;
   return (
     <Sidebar className="hub-sidebar">
@@ -40,8 +42,10 @@ function Navigation() {
           <DropdownMenuContent align="start" className="w-60">
             <DropdownMenuLabel>Vaše pracovní prostory</DropdownMenuLabel>
             {me.workspaces.map(w => <DropdownMenuItem key={w.id} onSelect={() => { setWorkspace(w.id); setOpenMobile(false); }}>{icon(w.name)}{w.name}{w.id === workspace.id && <Check size={14} className="ml-auto" />}</DropdownMenuItem>)}
+            {me.agencies.length > 0 && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setCreating(true)}><Plus aria-hidden />Nový klientský prostor</DropdownMenuItem></>}
           </DropdownMenuContent>
         </DropdownMenu>
+        {me.agencies.length > 0 && <CreateWorkspaceDialog open={creating} agencies={me.agencies} onClose={() => setCreating(false)} onCreated={w => { setCreating(false); setWorkspace(w.id); setOpenMobile(false); }} />}
         <div className="nav-section">Pracovní prostor</div>
         <SidebarMenu className="hub-nav">
           <SidebarMenuItem><SidebarMenuButton isActive={route.startsWith('kontakty')} onClick={() => { go('kontakty'); setOpenMobile(false); }}><Users /><span>Kontakty</span></SidebarMenuButton></SidebarMenuItem>
@@ -129,8 +133,15 @@ function Session() {
   if (me.isError) return <div className="page"><LoadFailure error={me.error} onRetry={() => void me.refetch()} title="Aplikace se nepřipojila k serveru" /></div>;
   // An administrator without 2FA works with no data until it is on; the API enforces the same.
   if (me.data.user.twoFactorRequired && !me.data.user.twoFactorEnabled) return <QueryShell><ForcedTwoFactor name={me.data.user.name} /></QueryShell>;
-  if (!me.data.workspaces.length) return <div className="page"><section className="panel empty"><h3>Nemáte přístup k žádnému prostoru</h3><p>Požádejte správce o pozvání do pracovního prostoru.</p><Btn onClick={() => void signOut()}>Odhlásit se</Btn></section></div>;
+  if (!me.data.workspaces.length) return me.data.agencies.length ? <QueryShell><FirstWorkspace me={me.data} /></QueryShell> : <div className="page"><section className="panel empty"><h3>Nemáte přístup k žádnému prostoru</h3><p>Požádejte správce o pozvání do pracovního prostoru.</p><Btn onClick={() => void signOut()}>Odhlásit se</Btn></section></div>;
   return <LiveProvider me={me.data}><Frame /></LiveProvider>;
+}
+
+/** An agency administrator without any workspace yet: the first one is created here. */
+function FirstWorkspace({ me }: { me: MeDto }) {
+  const [open, setOpen] = useState(false);
+  return <div className="page"><section className="panel empty"><h3>Agentura zatím nemá žádný prostor</h3><p>Založte první klientský prostor. Lidi do něj pak pozvete v sekci Tým.</p><Btn primary onClick={() => setOpen(true)}><Plus aria-hidden />Nový klientský prostor</Btn> <Btn onClick={() => void signOut()}>Odhlásit se</Btn></section>
+    <CreateWorkspaceDialog open={open} agencies={me.agencies} onClose={() => setOpen(false)} onCreated={w => { try { localStorage.setItem(LIVE_WORKSPACE_KEY, w.id); } catch { /* private mode */ } setOpen(false); }} /></div>;
 }
 
 export default function LiveHub() {

@@ -618,3 +618,50 @@ test('„na tomto zařízení se 30 dní neptat“: po novém přihlášení se 
   await expect(page.getByRole('heading', { level: 1, name: 'Kontakty' })).toBeVisible();
   await expect(page.getByLabel('Ověřovací kód')).toHaveCount(0);
 });
+test('správce agentury založí klientský prostor; člen ani správce jiného prostoru ho nevidí', async ({ browser }, info) => {
+  test.skip(!!info.project.use.isMobile, 'přepínač je v postranním panelu');
+  const page = await session(browser, AGENCY, info);
+  const name = `Klient E2E ${Date.now().toString(36)}`;
+  await page.locator('.workspace-switch').click();
+  await page.getByRole('menuitem', { name: 'Nový klientský prostor' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nový klientský prostor' });
+  const field = dialog.getByLabel('Název prostoru');
+  const submit = dialog.getByRole('button', { name: 'Založit prostor' });
+  await field.fill('x'); await submit.click();
+  await expect(dialog.getByText('Název musí mít aspoň 2 znaky.')).toBeVisible();
+  await field.fill('  prostor   ALFA '); await submit.click();
+  await expect(dialog.getByText('Prostor s tímto názvem už v agentuře existuje.')).toBeVisible();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await field.fill(name); await submit.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(`Prostor ${name} je založený.`)).toBeVisible();
+  await expect(page.locator('.workspace-switch')).toContainText(name);
+  await expect(page.getByRole('button', { name: /Jiří Šťastný/ })).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.workspace-switch')).toContainText(name);
+  await page.locator('.workspace-switch').click();
+  await expect(page.getByRole('menuitem', { name })).toBeVisible();
+  await page.context().close();
+
+  for (const email of [MEMBER, OUTSIDER]) {
+    const other = await session(browser, email, info);
+    await other.locator('.workspace-switch').click();
+    await expect(other.getByRole('menuitem', { name })).toHaveCount(0);
+    await expect(other.getByRole('menuitem', { name: 'Nový klientský prostor' })).toHaveCount(0);
+    await other.context().close();
+  }
+});
+
+test('nový web se starším API (bez agencies v /me) funguje, jen nenabízí založení prostoru', async ({ browser }, info) => {
+  test.skip(!!info.project.use.isMobile, 'přepínač je v postranním panelu');
+  const ctx = await browser.newContext({ ...info.project.use, baseURL: test.info().project.use.baseURL });
+  const page = await ctx.newPage();
+  // Vercel deploys the web on every push, the VPS API only on request: simulate the API from before migration 0005.
+  await page.route('**/api/v1/me', async route => { const r = await route.fetch(); const body = await r.json(); delete body.agencies; await route.fulfill({ response: r, json: body }); });
+  await login(page, AGENCY);
+  await expect(page.getByRole('heading', { level: 1, name: 'Kontakty' })).toBeVisible();
+  await page.locator('.workspace-switch').click();
+  await expect(page.getByRole('menuitem', { name: 'Prostor Beta' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Nový klientský prostor' })).toHaveCount(0);
+  await ctx.close();
+});

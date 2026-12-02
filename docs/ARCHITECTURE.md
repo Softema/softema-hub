@@ -46,7 +46,8 @@ Kontakty a poznámky aplikace nemůže tvrdě mazat, historie a audit jsou jen p
 
 | Metoda a cesta | Účel | Oprávnění |
 | --- | --- | --- |
-| `GET /me` | uživatel a jeho prostory | přihlášený |
+| `GET /me` | uživatel, jeho prostory a agentury, které spravuje (`agencies`) | přihlášený |
+| `POST /workspaces` | nový klientský prostor agentury: `{ agencyId, name }`, název 2–80 znaků, v agentuře jedinečný bez ohledu na velikost písmen a mezery (409 `DUPLICATE_NAME`); zapisuje audit `workspace.create` | správce agentury se zapnutým 2FA |
 | `GET {ws}/members` | členové prostoru s e-mailem a stavem 2FA | člen |
 | `PATCH {ws}/members/:userId` | změna role (`workspace_admin`, `member`), ne sobě | správce |
 | `DELETE {ws}/members/:userId` | odebrání z prostoru, ne sebe | správce |
@@ -87,6 +88,6 @@ Přihlášení, 2FA, obnovu a změnu hesla obsluhuje Better-Auth pod `/api/auth`
 - Běží jen lokálně. **Systém pořád nesmí dostat reálná data:** e-maily se neodesílají (jen `.outbox/`), chybí CSP, správa relací (seznam přihlášených zařízení) a nasazení. Prototyp není připravený pro produkci.
 - Omezení pokusů (přihlášení, kódy 2FA, obnova hesla) je v paměti procesu a podle IP. Uzamčení účtu existuje jen u kódů 2FA, ne u hesla. `x-forwarded-for` je důvěryhodné jen proto, že API poslouchá na 127.0.0.1 za Next.js. Přijetí pozvánky limit nemá, token má ale 256 bitů.
 - Nastavení 2FA ukazuje klíč k opsání a odkaz `otpauth://`, ne QR kód. QR by vyžadoval novou závislost.
-- Správce agentury se spravuje jen v databázi (seed), v aplikaci ho přidat ani odebrat nejde.
+- Správce agentury se spravuje jen v databázi (seed, `bootstrap`), v aplikaci ho přidat ani odebrat nejde. **Klientské prostory** už zakládá v aplikaci (přepínač prostorů → Nový klientský prostor) přes funkci `hub.create_workspace` z migrace `0005`. `hub_app` do tabulky `workspace` dál zapisovat nesmí. Přejmenování, archivace ani smazání prostoru v aplikaci zatím nejsou.
 - Souhlasy a import v databázové verzi nejsou. Segmenty zatím nevyužívá žádný modul (e-mailing přijde ve fázi C).
 - CSP pro web ještě není nastavená.
